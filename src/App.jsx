@@ -1301,6 +1301,7 @@ function EmployeeDetailModal({
 }) {
   const [expandedStat, setExpandedStat] = useState(null); // null | 'ot' | 'leave' | 'daehyu'
   const [addValue, setAddValue] = useState("");
+  const [addDir, setAddDir] = useState("use"); // use | adjust
   const [addDate, setAddDate] = useState(toISO(new Date()));
   const [addNote, setAddNote] = useState("");
   const [editingNoteId, setEditingNoteId] = useState(null);
@@ -1317,15 +1318,16 @@ function EmployeeDetailModal({
 
   function toggleStat(key) {
     setExpandedStat(expandedStat === key ? null : key);
+    setAddDir("use");
     setAddValue("");
     setAddNote("");
   }
   function submitUse() {
     if (!addValue) return;
     if (expandedStat === "leave") {
-      insertLedgerEntry({ employeeId: row.id, type: "leave", direction: "use", minutes: addValue, date: addDate, note: addNote });
+      insertLedgerEntry({ employeeId: row.id, type: "leave", direction: addDir, minutes: addValue, date: addDate, note: addNote });
     } else if (expandedStat === "ot") {
-      insertLedgerEntry({ employeeId: row.id, type: "ot", direction: "use", minutes: addValue, date: addDate, note: addNote });
+      insertLedgerEntry({ employeeId: row.id, type: "ot", direction: addDir, minutes: addValue, date: addDate, note: addNote });
     }
     setAddValue("");
   }
@@ -1444,8 +1446,12 @@ function EmployeeDetailModal({
               <div style={{ padding: 10, borderBottom: `1px solid ${COLORS.border}`, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", background: "#fafcfb" }}>
                 {expandedStat === "leave" && (
                   <>
+                    <select className="input" value={addDir} onChange={(e) => setAddDir(e.target.value)} style={{ width: 90 }}>
+                      <option value="use">사용(−)</option>
+                      <option value="adjust">조정(+)</option>
+                    </select>
                     <input type="number" className="input" placeholder="분" style={{ width: 80 }} value={addValue} onChange={(e) => setAddValue(e.target.value)} />
-                    <span style={{ fontSize: 12, color: COLORS.sub }}>분 사용 (일 환산: {addValue ? minutesToDaysLabel(Math.round(parseFloat(addValue) || 0)) : "0일"})</span>
+                    <span style={{ fontSize: 12, color: COLORS.sub }}>분 {addDir === "adjust" ? "추가" : "사용"} (일 환산: {addValue ? minutesToDaysLabel(Math.round(parseFloat(addValue) || 0)) : "0일"})</span>
                     <input type="date" className="input" value={addDate} onChange={(e) => setAddDate(e.target.value)} />
                     <input className="input" placeholder="메모(선택)" style={{ width: 130 }} value={addNote} onChange={(e) => setAddNote(e.target.value)} />
                     <button className="btn" style={{ background: COLORS.teal, color: "#fff" }} onClick={submitUse}>추가</button>
@@ -1453,8 +1459,12 @@ function EmployeeDetailModal({
                 )}
                 {expandedStat === "ot" && (
                   <>
+                    <select className="input" value={addDir} onChange={(e) => setAddDir(e.target.value)} style={{ width: 90 }}>
+                      <option value="use">사용(−)</option>
+                      <option value="adjust">조정(+)</option>
+                    </select>
                     <input type="number" className="input" placeholder="분" style={{ width: 80 }} value={addValue} onChange={(e) => setAddValue(e.target.value)} />
-                    <span style={{ fontSize: 12, color: COLORS.sub }}>분 사용</span>
+                    <span style={{ fontSize: 12, color: COLORS.sub }}>분 {addDir === "adjust" ? "추가" : "사용"}</span>
                     <input type="date" className="input" value={addDate} onChange={(e) => setAddDate(e.target.value)} />
                     <input className="input" placeholder="메모(선택)" style={{ width: 130 }} value={addNote} onChange={(e) => setAddNote(e.target.value)} />
                     <button className="btn" style={{ background: COLORS.teal, color: "#fff" }} onClick={submitUse}>추가</button>
