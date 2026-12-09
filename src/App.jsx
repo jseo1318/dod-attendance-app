@@ -808,6 +808,15 @@ export default function App() {
         .reduce((s, l) => s + l.minutes, 0);
       const daehyuRemaining = daehyuGranted - daehyuUsed;
 
+      /* 주OFF: 못 쉰 시간을 쌓아두고 나중에 쉬는 시간 보관함. 1:1, 분 단위, 조정(+)/사용(−) */
+      const juoffAdded = empLedger
+        .filter((l) => l.type === "juoff" && (l.direction === "adjust" || l.direction === "grant"))
+        .reduce((s, l) => s + l.minutes, 0);
+      const juoffUsed = empLedger
+        .filter((l) => l.type === "juoff" && l.direction === "use")
+        .reduce((s, l) => s + l.minutes, 0);
+      const juoffRemaining = juoffAdded - juoffUsed;
+
       return {
         ...emp,
         workedDays,
@@ -823,6 +832,9 @@ export default function App() {
         daehyuGranted,
         daehyuUsed,
         daehyuRemaining,
+        juoffAdded,
+        juoffUsed,
+        juoffRemaining,
       };
     });
   }, [employees, ledger, attendance, asOf]);
@@ -1151,6 +1163,7 @@ function DashboardTab({ groupedByTeam, collapsed, toggleTeam, onSelect }) {
                       <th>OT 잔여</th>
                       <th>연차 잔여</th>
                       <th>대휴 잔여</th>
+                      <th>주OFF 잔여</th>
                       <th></th>
                     </tr>
                   </thead>
@@ -1198,6 +1211,9 @@ function DashboardTab({ groupedByTeam, collapsed, toggleTeam, onSelect }) {
                           </td>
                           <td>
                             <Badge text={minutesToDaysLabel(r.daehyuRemaining)} tone="teal" />
+                          </td>
+                          <td>
+                            <Badge text={minutesToHM(r.juoffRemaining)} tone={r.juoffRemaining < 0 ? "red" : "teal"} />
                           </td>
                           <td>
                             <button
@@ -1299,7 +1315,7 @@ function EmployeeDetailModal({
   row, ledger, removeLedgerEntry, updateLedgerNote, insertLedgerEntry, grantDaehyu,
   updateEmployee, removeEmployee, onClose,
 }) {
-  const [expandedStat, setExpandedStat] = useState(null); // null | 'ot' | 'leave' | 'daehyu'
+  const [expandedStat, setExpandedStat] = useState(null); // null | 'ot' | 'leave' | 'daehyu' | 'juoff'
   const [addValue, setAddValue] = useState("");
   const [addDir, setAddDir] = useState("use"); // use | adjust
   const [addDate, setAddDate] = useState(toISO(new Date()));
@@ -1328,6 +1344,8 @@ function EmployeeDetailModal({
       insertLedgerEntry({ employeeId: row.id, type: "leave", direction: addDir, minutes: addValue, date: addDate, note: addNote });
     } else if (expandedStat === "ot") {
       insertLedgerEntry({ employeeId: row.id, type: "ot", direction: addDir, minutes: addValue, date: addDate, note: addNote });
+    } else if (expandedStat === "juoff") {
+      insertLedgerEntry({ employeeId: row.id, type: "juoff", direction: addDir, minutes: addValue, date: addDate, note: addNote });
     }
     setAddValue("");
   }
@@ -1435,12 +1453,18 @@ function EmployeeDetailModal({
               <div style={{ fontSize: 11.5, color: COLORS.tealDark, marginBottom: 3 }}>대휴 잔여</div>
               <div style={{ fontSize: 14.5, fontWeight: 700, color: COLORS.tealDark }}>{minutesToDaysLabel(row.daehyuRemaining)}</div>
             </div>
+            {stat("주OFF 적립", minutesToHM(row.juoffAdded))}
+            {stat("주OFF 사용", minutesToHM(row.juoffUsed), () => toggleStat("juoff"))}
+            <div style={{ background: row.juoffRemaining < 0 ? COLORS.redSoft : COLORS.tealSoft, borderRadius: 8, padding: "10px 12px" }}>
+              <div style={{ fontSize: 11.5, color: row.juoffRemaining < 0 ? COLORS.red : COLORS.tealDark, marginBottom: 3 }}>주OFF 잔여</div>
+              <div style={{ fontSize: 14.5, fontWeight: 700, color: row.juoffRemaining < 0 ? COLORS.red : COLORS.tealDark }}>{minutesToHM(row.juoffRemaining)}</div>
+            </div>
           </div>
 
           {expandedStat && (
             <div style={{ marginBottom: 20, border: `1px solid ${COLORS.border}`, borderRadius: 8, overflow: "hidden" }}>
               <div style={{ background: COLORS.tealSoft, color: COLORS.tealDark, padding: "8px 12px", fontSize: 12.5, fontWeight: 700 }}>
-                {expandedStat === "ot" ? "OT 사용/조정 내역" : expandedStat === "leave" ? "연차 사용/조정 내역" : "대휴 발생/사용 내역"}
+                {expandedStat === "ot" ? "OT 사용/조정 내역" : expandedStat === "leave" ? "연차 사용/조정 내역" : expandedStat === "juoff" ? "주OFF 사용/조정 내역 (1:1, 분 단위)" : "대휴 발생/사용 내역"}
               </div>
 
               <div style={{ padding: 10, borderBottom: `1px solid ${COLORS.border}`, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", background: "#fafcfb" }}>
@@ -1467,6 +1491,19 @@ function EmployeeDetailModal({
                     <span style={{ fontSize: 12, color: COLORS.sub }}>분 {addDir === "adjust" ? "추가" : "사용"}</span>
                     <input type="date" className="input" value={addDate} onChange={(e) => setAddDate(e.target.value)} />
                     <input className="input" placeholder="메모(선택)" style={{ width: 130 }} value={addNote} onChange={(e) => setAddNote(e.target.value)} />
+                    <button className="btn" style={{ background: COLORS.teal, color: "#fff" }} onClick={submitUse}>추가</button>
+                  </>
+                )}
+                {expandedStat === "juoff" && (
+                  <>
+                    <select className="input" value={addDir} onChange={(e) => setAddDir(e.target.value)} style={{ width: 90 }}>
+                      <option value="use">사용(−)</option>
+                      <option value="adjust">조정(+)</option>
+                    </select>
+                    <input type="number" className="input" placeholder="분" style={{ width: 80 }} value={addValue} onChange={(e) => setAddValue(e.target.value)} />
+                    <span style={{ fontSize: 12, color: COLORS.sub }}>분 {addDir === "adjust" ? "적립" : "사용"} (1:1)</span>
+                    <input type="date" className="input" value={addDate} onChange={(e) => setAddDate(e.target.value)} />
+                    <input className="input" placeholder="메모(선택, 예: 11/27 못 쉼)" style={{ width: 150 }} value={addNote} onChange={(e) => setAddNote(e.target.value)} />
                     <button className="btn" style={{ background: COLORS.teal, color: "#fff" }} onClick={submitUse}>추가</button>
                   </>
                 )}
@@ -2286,6 +2323,7 @@ function LedgerTab(props) {
             <option value="leave">연차</option>
             <option value="ot">OT</option>
             <option value="daehyu">대휴</option>
+            <option value="juoff">주OFF</option>
           </select>
           <select className="input" value={ledgerDir} onChange={(e) => setLedgerDir(e.target.value)}>
             <option value="use">사용</option>
@@ -2321,7 +2359,7 @@ function LedgerTab(props) {
             {ledger.map((l) => (
               <tr key={l.id}>
                 <td style={{ fontWeight: 600 }}>{employeeMap[l.employeeId] || "(삭제된 직원)"}</td>
-                <td>{l.type === "leave" ? "연차" : l.type === "ot" ? "OT" : "대휴"}</td>
+                <td>{l.type === "leave" ? "연차" : l.type === "ot" ? "OT" : l.type === "juoff" ? "주OFF" : "대휴"}</td>
                 <td>{l.direction === "use" ? "사용" : "조정(+)"}</td>
                 <td>{l.minutes}분</td>
                 <td>{fmtDate(l.date)}</td>
